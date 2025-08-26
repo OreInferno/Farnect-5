@@ -3,17 +3,24 @@ import { PuzzleData, WordHint } from '../types.ts';
 
 let ai: GoogleGenAI | null = null;
 
-// Initialize the AI client conditionally to prevent a startup crash.
-// A warning is logged for the developer if the key is missing.
-if (process.env.NEXT_PUBLIC_API_KEY) {
-  try {
-    ai = new GoogleGenAI({ apiKey: process.env.NEXT_PUBLIC_API_KEY });
-  } catch(e) {
-    console.error("Error initializing GoogleGenAI:", e);
-  }
-} else {
-  console.warn("NEXT_PUBLIC_API_KEY environment variable is not set. Core game functionality will be disabled.");
-}
+// Lazily initialize the AI client on first use.
+// This prevents the app from crashing during the build process if the env var isn't set.
+const getAiClient = (): GoogleGenAI => {
+    if (ai) return ai;
+
+    if (process.env.NEXT_PUBLIC_API_KEY) {
+        try {
+            ai = new GoogleGenAI({ apiKey: process.env.NEXT_PUBLIC_API_KEY });
+            return ai;
+        } catch(e) {
+            console.error("Error initializing GoogleGenAI:", e);
+            throw new Error("Failed to initialize Gemini Service. The API key might be invalid.");
+        }
+    } else {
+        throw new Error("Gemini Service is not available. NEXT_PUBLIC_API_KEY environment variable is not set.");
+    }
+};
+
 
 const responseSchema = {
   type: Type.ARRAY,
@@ -35,14 +42,12 @@ const responseSchema = {
 };
 
 const generatePuzzleWithRetry = async (seed: string, attempt = 1): Promise<PuzzleData[]> => {
-    if (!ai) {
-      throw new Error("Gemini Service is not available. Please check the API key configuration.");
-    }
+    const client = getAiClient();
 
     if (attempt > 3) {
         throw new Error("Failed to generate a valid puzzle after multiple attempts.");
     }
-    const response = await ai.models.generateContent({
+    const response = await client.models.generateContent({
       model: "gemini-2.5-flash",
       contents: `Generate a 'Connections' style puzzle based on this seed: ${seed}. Create four highly distinct categories, each with four unique, single-word answers. The categories should have varying levels of difficulty. Do not use the same word in multiple categories. The first category should be the easiest, and the last the hardest.`,
       config: {
@@ -76,20 +81,21 @@ export const generateNewPuzzle = async (seed: string): Promise<PuzzleData[]> => 
     return await generatePuzzleWithRetry(seed);
   } catch (error) {
     console.error("Error generating new puzzle:", error);
+    if (error instanceof Error) {
+        throw new Error(`Failed to generate a new puzzle: ${error.message}`);
+    }
     throw new Error("Failed to generate a new puzzle. Please try again.");
   }
 };
 
 export const getWordHint = async (unsolvedGroups: {category: string, words: string[], level: number}[]): Promise<WordHint> => {
-    if (!ai) {
-      throw new Error("Gemini Service is not available. Please check the API key configuration.");
-    }
+    const client = getAiClient();
     const systemInstruction = "You are an assistant for a word connection game. Your task is to provide a single, helpful hint word. The user will provide a list of unsolved groups of words. Your response must be only a single word from one of those groups. Do not include any other text, explanation, or punctuation. Just the word.";
 
     const userPrompt = `Here are the remaining unsolved categories and their words: ${JSON.stringify(unsolvedGroups.map(g => g.words))}. Pick one word from any of these groups and return only that word.`;
 
     try {
-        const response = await ai.models.generateContent({
+        const response = await client.models.generateContent({
             model: "gemini-2.5-flash",
             contents: userPrompt,
             config: {
@@ -117,15 +123,13 @@ export const getWordHint = async (unsolvedGroups: {category: string, words: stri
 };
 
 export const getCategoryHint = async (unsolvedGroups: {category: string, words: string[], level: number}[]): Promise<string> => {
-    if (!ai) {
-      throw new Error("Gemini Service is not available. Please check the API key configuration.");
-    }
+    const client = getAiClient();
     const systemInstruction = "You are an assistant for a word connection game. Your task is to provide a single, helpful category name as a hint. The user will provide a list of unsolved categories. Your response must be only one of the category names from the list provided. Do not include any other text, explanation, or punctuation. Just the category name.";
 
     const userPrompt = `Here are the remaining unsolved categories: ${JSON.stringify(unsolvedGroups.map(g => g.category))}. Pick one category name from this list and return only that category name.`;
     
     try {
-        const response = await ai.models.generateContent({
+        const response = await client.models.generateContent({
             model: "gemini-2.5-flash",
             contents: userPrompt,
             config: {

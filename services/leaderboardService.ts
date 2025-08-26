@@ -1,16 +1,28 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { LeaderboardEntry, ScoreSubmission } from '../types.ts';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
 let supabase: SupabaseClient | null = null;
 
-if (supabaseUrl && supabaseKey) {
-  supabase = createClient(supabaseUrl, supabaseKey);
-} else {
-  console.warn("Supabase environment variables not set. Leaderboard functionality will be disabled.");
-}
+const getSupabaseClient = (): SupabaseClient | null => {
+    if (supabase) return supabase;
+
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    
+    if (supabaseUrl && supabaseKey) {
+        try {
+            supabase = createClient(supabaseUrl, supabaseKey);
+            return supabase;
+        } catch (e) {
+            console.error("Error initializing Supabase client:", e);
+            return null;
+        }
+    } else {
+        console.warn("Supabase environment variables not set. Leaderboard functionality will be disabled.");
+        return null;
+    }
+};
+
 
 // Helper to format time
 const formatTime = (seconds: number): string => {
@@ -20,14 +32,15 @@ const formatTime = (seconds: number): string => {
 };
 
 export const getLeaderboard = async (date: string): Promise<LeaderboardEntry[]> => {
-    if (!supabase) {
+    const client = getSupabaseClient();
+    if (!client) {
         console.warn("Supabase not initialized. Returning empty leaderboard.");
         return [];
     }
 
     console.log(`Fetching leaderboard for date: ${date}`);
     
-    const { data, error } = await supabase
+    const { data, error } = await client
         .from('scores')
         .select('username, time, mistakes')
         .eq('date', date)
@@ -49,14 +62,15 @@ export const getLeaderboard = async (date: string): Promise<LeaderboardEntry[]> 
 };
 
 export const submitScore = async (score: ScoreSubmission) => {
-    if (!supabase) {
+    const client = getSupabaseClient();
+    if (!client) {
         console.warn("Supabase not initialized. Mocking score submission as successful.");
         return { success: true };
     }
 
     console.log("Submitting score to Supabase:", score);
     
-    const { error } = await supabase
+    const { error } = await client
         .from('scores')
         .insert({
             date: score.date,
