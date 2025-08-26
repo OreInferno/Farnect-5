@@ -64,7 +64,8 @@ const HintPurchaseModal: React.FC<HintPurchaseModalProps> = ({ onPurchaseSuccess
         
         await refetchAllowance();
 
-        if (allowance !== undefined && allowance < hintPrice) {
+        // Fix: Ensure allowance is bigint before comparing
+        if (typeof allowance === 'bigint' && allowance < hintPrice) {
             setStep('approving');
             try {
                 await writeContractAsync({
@@ -124,9 +125,9 @@ const HintPurchaseModal: React.FC<HintPurchaseModalProps> = ({ onPurchaseSuccess
                     </div>
                 );
             case 'approving':
-                return <div className="h-48 flex flex-col justify-center"><LoadingSpinner text={isConfirming ? 'Waiting for approval confirmation...' : 'Please approve USDC in your wallet...'} /></div>;
+                return <div className="h-48 flex flex-col justify-center"><LoadingSpinner text={isConfirming ? 'Waiting for approval confirmation...' : 'Please approve USDC in your wallet...'} /></div>
             case 'purchasing':
-                 return <div className="h-48 flex flex-col justify-center"><LoadingSpinner text={isConfirming ? 'Waiting for transaction confirmation...' : 'Please confirm purchase in your wallet...'} /></div>;
+                 return <div className="h-48 flex flex-col justify-center"><LoadingSpinner text={isConfirming ? 'Waiting for transaction confirmation...' : 'Please confirm purchase in your wallet...'} /></div>
             case 'error':
                  return (
                     <div className="h-48 flex flex-col justify-center items-center text-center">
@@ -140,7 +141,7 @@ const HintPurchaseModal: React.FC<HintPurchaseModalProps> = ({ onPurchaseSuccess
                     <>
                         <h2 className="text-2xl font-bold mb-3">Out of Hints?</h2>
                         <p className="text-gray-300 mb-2">
-                            Get <span className="font-bold text-white">{HINT_BUNDLE_WORD_COUNT} Word Hints</span> and <span className="font-bold text-white">{HINT_BUNDLE_CATEGORY_COUNT} Category Hint</span> for <span className="font-bold text-white">{HINT_BUNDLE_COST} USDC</span> on Base.
+                            Get <span className="font-bold text-white">{HINT_BUNDLE_WORD_COUNT} Word Hints</span> and <span className="font-bold text-white">{HINT_BUNDLE_CATEGORY_COUNT} Category Hints</span> for <span className="font-bold text-white">{formatUnits(hintPrice, 6)} USDC</span>.
                         </p>
                         <p className="text-xs text-gray-500 mb-6">
                             Connected to {chain?.name} as {address?.slice(0, 6)}...{address?.slice(-4)}
